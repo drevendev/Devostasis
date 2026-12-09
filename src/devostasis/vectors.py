@@ -502,8 +502,23 @@ def _check_codes(kind: str, expected: Any, absent: Any, emitted: list[str], fail
             failures.append(f"{kind}: {code!r} must not be emitted, emitted {emitted}")
 
 
+def _json_equal(expected: Any, actual: Any) -> bool:
+    """Compare JSON values without treating booleans as numbers."""
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return isinstance(expected, bool) and isinstance(actual, bool) and expected == actual
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        return expected.keys() == actual.keys() and all(
+            _json_equal(value, actual[key]) for key, value in expected.items()
+        )
+    if isinstance(expected, list) and isinstance(actual, list):
+        return len(expected) == len(actual) and all(
+            _json_equal(left, right) for left, right in zip(expected, actual)
+        )
+    return expected == actual
+
+
 def _check_equal(what: str, expected: Any, actual: Any, failures: list[str]) -> None:
-    if expected != actual:
+    if not _json_equal(expected, actual):
         failures.append(f"{what}: expected {expected!r}, got {actual!r}")
 
 
