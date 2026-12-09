@@ -8,6 +8,7 @@ vector whose expectation is wrong fails.
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -242,6 +243,10 @@ def test_the_ci_kind_normalizes_provider_native_outcomes_before_integrity_sees_t
         "integrity": {"band": "SPARSE_MIXED", "evaluation_status": "AVAILABLE", "derived": {"sample_strength": "SPARSE"}, "diagnostics": ["CI_SPARSE_SAMPLE"]},
     }
     assert vectors.run(parse(kind="ci", given=given, expect=expect)).ok
+    wrong_attempt_type = copy.deepcopy(expect)
+    wrong_attempt_type["revisions"]["a"]["parents"][0]["attempts_observed"][0]["attempt"] = True
+    result = vectors.run(parse(kind="ci", given=given, expect=wrong_attempt_type))
+    assert not result.ok and "attempts_observed" in result.failures[0]
     wrong = dict(expect, integrity=dict(expect["integrity"], band="CLEAN"))
     result = vectors.run(parse(kind="ci", given=given, expect=wrong))
     assert not result.ok and "integrity.band: expected 'CLEAN'" in result.failures[0]
@@ -262,6 +267,22 @@ def test_the_activity_kind_checks_the_interval_and_the_coverage_it_discloses():
     }
     expect = {"interval": {"start": "2026-06-01T00:00:00Z", "basis": "PREVIOUS_BUNDLE"}, "coverage_notes": ["INTERVAL_EXCEEDS_EVIDENCE_WINDOW:evidence_from=2026-08-09T12:00:00Z"], "classes": {"REVISION": {"count": 1}}}
     assert vectors.run(parse(kind="activity", given=given, expect=expect)).ok
+    typed_expect = {
+        **expect,
+        "interval": {**expect["interval"], "exclusive_start": True},
+        "classes": {"REVISION": {"count": 1}},
+        "truncated": {"REVISION": False},
+    }
+    assert vectors.run(parse(kind="activity", given=given, expect=typed_expect)).ok
+    wrong_count_type = copy.deepcopy(typed_expect)
+    wrong_count_type["classes"]["REVISION"]["count"] = True
+    assert not vectors.run(parse(kind="activity", given=given, expect=wrong_count_type)).ok
+    wrong_interval_type = copy.deepcopy(typed_expect)
+    wrong_interval_type["interval"]["exclusive_start"] = 1
+    assert not vectors.run(parse(kind="activity", given=given, expect=wrong_interval_type)).ok
+    wrong_truncated_type = copy.deepcopy(typed_expect)
+    wrong_truncated_type["truncated"]["REVISION"] = 0
+    assert not vectors.run(parse(kind="activity", given=given, expect=wrong_truncated_type)).ok
     result = vectors.run(parse(kind="activity", given=given, expect={"coverage_notes_absent": ["INTERVAL_EXCEEDS_EVIDENCE_WINDOW"]}))
     assert not result.ok and "must not be emitted" in result.failures[0]
     result = vectors.run(parse(kind="activity", given=given, expect={"classes": {"REVISION": {"count": 2}}}))
@@ -352,3 +373,16 @@ def test_rejected_is_the_whole_expectation_and_names_a_code():
     for expect in ({"rejected": "X", "band": None}, {"rejected": ""}, {"rejected": 3}):
         with pytest.raises(vectors.VectorError):
             parse(given={"vital": "horizon", "observations": HORIZON_COUNTS}, expect=expect)
+
+
+def test_the_vital_runner_distinguishes_boolean_from_numeric_derived_counts():
+    expect = {
+        "band": "LIGHT",
+        "evaluation_status": "AVAILABLE",
+        "derived": {"stale_work_count": 1},
+    }
+    assert vectors.run(parse(expect=expect)).ok
+    wrong_type = copy.deepcopy(expect)
+    wrong_type["derived"]["stale_work_count"] = True
+    result = vectors.run(parse(expect=wrong_type))
+    assert not result.ok and "derived.stale_work_count" in result.failures[0]

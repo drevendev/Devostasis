@@ -257,6 +257,9 @@ checked subset, and `truncated` the truncation flags.
   implementation equals itself.
 - **Every stated expectation is checked**, and an unknown expectation key is
   rejected rather than ignored, so a typo cannot weaken a case.
+- **JSON booleans are distinct from numbers**, including inside nested objects
+  and arrays: `true` is not `1`, and `false` is not `0`. Ordinary numeric
+  equality is retained, so `1` and `1.0` still compare equal.
 - **Order is irrelevant.** Vectors run independently, in case-id order, and
   share no state.
 
