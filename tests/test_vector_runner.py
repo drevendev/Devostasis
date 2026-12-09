@@ -320,6 +320,28 @@ def test_an_expectation_that_states_nothing_is_refused(kind, given, expect):
         parse(kind=kind, given=given, expect=expect)
 
 
+def test_the_delta_runner_distinguishes_boolean_from_numeric_metric_deltas():
+    comparison = {
+        "previous": {"vitals": [{"vital_id": "clutter", "band": "LIGHT", "derived": {"stale_work_count": 1}}]},
+        "current": {"vitals": [{"vital_id": "clutter", "band": "LIGHT", "derived": {"stale_work_count": 2}}]},
+    }
+    expect = {
+        "vitals": {
+            "clutter": {
+                "transition_class": "UNCHANGED",
+                "metric_deltas": {"stale_work_count": {"previous": 1, "current": 2, "change": 1}},
+            }
+        }
+    }
+    assert vectors.run(parse(kind="delta", given=comparison, expect=expect)).ok
+
+    wrong_type = copy.deepcopy(expect)
+    wrong_type["vitals"]["clutter"]["metric_deltas"]["stale_work_count"]["change"] = True
+    result = vectors.run(parse(kind="delta", given=comparison, expect=wrong_type))
+    assert not result.ok
+    assert "clutter.metric_deltas" in result.failures[0]
+
+
 def test_an_exactly_empty_metric_delta_is_still_a_statement():
     """metric_deltas is compared exactly, so an empty list says 'no metric moved'."""
     comparison = {
